@@ -7,10 +7,19 @@ import Foundation
 
 struct CodexDashboard: Decodable {
     let rateLimit: CodexRateLimit?
+    let rateLimits: CodexRateLimits?
     let usageSummary: CodexUsageSummary?
     let dailyUsage: [CodexDailyUsage]
     let sessions: [CodexSession]
     let fetchedAt: TimeInterval
+
+    var fiveHourRateLimit: CodexRateLimit? {
+        rateLimits?.fiveHour
+    }
+
+    var weeklyRateLimit: CodexRateLimit? {
+        rateLimits?.weekly ?? rateLimit
+    }
 
     var todayTokens: Int64 {
         let calendar = Calendar.current
@@ -34,6 +43,11 @@ struct CodexDashboard: Decodable {
                 .suffix(7)
         )
     }
+}
+
+struct CodexRateLimits: Decodable {
+    let fiveHour: CodexRateLimit?
+    let weekly: CodexRateLimit?
 }
 
 struct CodexRateLimit: Decodable {
@@ -60,16 +74,22 @@ struct CodexRateLimit: Decodable {
         resetsAt.map { Date(timeIntervalSince1970: TimeInterval($0)) }
     }
 
-    var resetCountdownLabel: String? {
-        guard let resetDate else { return nil }
-        let remaining = max(0, Int(resetDate.timeIntervalSinceNow))
+    func resetCountdownLabel(at date: Date) -> String {
+        guard let resetDate else { return "重置时间未知" }
+        let interval = resetDate.timeIntervalSince(date)
+        if interval <= 0 { return "已到重置时间" }
+        if interval < 60 { return "即将重置" }
+
+        let remaining = Int(interval)
         let days = remaining / 86_400
         let hours = (remaining % 86_400) / 3_600
+        let minutes = (remaining % 3_600) / 60
 
-        if days > 0 && hours > 0 { return "\(days)天\(hours)小时" }
-        if days > 0 { return "\(days)天" }
-        if hours > 0 { return "\(hours)小时" }
-        return "1小时内"
+        if days > 0 && hours > 0 { return "\(days)天\(hours)小时后重置" }
+        if days > 0 { return "\(days)天后重置" }
+        if hours > 0 && minutes > 0 { return "\(hours)时\(minutes)分后重置" }
+        if hours > 0 { return "\(hours)小时后重置" }
+        return "\(minutes)分钟后重置"
     }
 }
 

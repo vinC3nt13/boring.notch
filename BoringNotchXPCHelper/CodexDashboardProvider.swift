@@ -7,7 +7,9 @@ import Foundation
 
 enum CodexDashboardProvider {
     private static let executableCandidates = [
+        "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
         "/Applications/ChatGPT.app/Contents/Resources/codex",
+        "/Applications/Codex.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
         "/Applications/Codex.app/Contents/Resources/codex"
     ]
 
@@ -148,15 +150,30 @@ enum CodexDashboardProvider {
             snapshot["usageSummary"] = summary
         }
 
-        if let rateLimit = preferredRateLimit(from: rateLimitResponse) {
-            snapshot["rateLimit"] = rateLimit
+        let windows = rateLimitWindows(from: rateLimitResponse)
+        var rateLimits: [String: Any] = [:]
+        if let fiveHour = windows.fiveHour {
+            rateLimits["fiveHour"] = fiveHour
+        }
+        if let weekly = windows.weekly {
+            rateLimits["weekly"] = weekly
+        }
+        if !rateLimits.isEmpty {
+            snapshot["rateLimits"] = rateLimits
+        }
+
+        // Keep the original field for compatibility with older app builds.
+        if let legacyRateLimit = windows.weekly ?? windows.fiveHour {
+            snapshot["rateLimit"] = legacyRateLimit
         }
 
         return snapshot
     }
 
-    private static func preferredRateLimit(from response: [String: Any]?) -> [String: Any]? {
-        guard let response else { return nil }
+    private static func rateLimitWindows(
+        from response: [String: Any]?
+    ) -> (fiveHour: [String: Any]?, weekly: [String: Any]?) {
+        guard let response else { return (nil, nil) }
 
         var rateLimits = response["rateLimits"] as? [String: Any]
         if let byID = response["rateLimitsByLimitId"] as? [String: Any],
@@ -164,21 +181,41 @@ enum CodexDashboardProvider {
             rateLimits = codex
         }
 
-        guard let rateLimits else { return nil }
+        guard let rateLimits else { return (nil, nil) }
         let windows = [
             rateLimits["primary"] as? [String: Any],
             rateLimits["secondary"] as? [String: Any]
         ].compactMap { $0 }
 
-        let longWindows = windows.filter {
-            guard let minutes = $0["windowDurationMins"] as? Int else { return true }
-            return minutes >= 1_440
+        let fiveHour = windows
+            .filter {
+                guard let minutes = $0["windowDurationMins"] as? Int else {
+                    return false
+                }
+                return minutes < 1_440
+            }
+            .max {
+                ($0["windowDurationMins"] as? Int ?? 0)
+                    < ($1["windowDurationMins"] as? Int ?? 0)
+            }
+
+        let weekly = windows
+            .filter {
+                guard let minutes = $0["windowDurationMins"] as? Int else {
+                    return false
+                }
+                return minutes >= 1_440
+            }
+            .max {
+                ($0["windowDurationMins"] as? Int ?? 0)
+                    < ($1["windowDurationMins"] as? Int ?? 0)
+            }
+
+        if fiveHour == nil, weekly == nil, let first = windows.first {
+            return (nil, first)
         }
 
-        return longWindows.max {
-            ($0["windowDurationMins"] as? Int ?? 0)
-                < ($1["windowDurationMins"] as? Int ?? 0)
-        }
+        return (fiveHour, weekly)
     }
 
     private static func makeSessions(from response: [String: Any]?) -> [[String: Any]] {

@@ -437,23 +437,26 @@ struct CodexHomeUsageCard: View {
                     .font(.system(size: 14, weight: .semibold))
 
                 Spacer()
-                    .frame(height: 8)
+                    .frame(height: 7)
 
-                if let rateLimit = manager.dashboard?.rateLimit {
+                if let dashboard = manager.dashboard,
+                   let rateLimit = dashboard.fiveHourRateLimit
+                        ?? dashboard.weeklyRateLimit {
                     rateLimitRing(rateLimit)
 
                     Spacer()
-                        .frame(height: 10)
+                        .frame(height: 7)
 
-                    VStack(spacing: 0) {
-                        Text("重置")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                        Text(rateLimit.resetCountdownLabel ?? "--")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                    CodexResetCountdown(rateLimit: rateLimit)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+
+                    if let weeklyRateLimit = dashboard.weeklyRateLimit,
+                       weeklyRateLimit.windowDurationMins
+                            != rateLimit.windowDurationMins {
+                        Spacer()
+                            .frame(height: 7)
+                        weeklyProgress(weeklyRateLimit)
                     }
                 } else if manager.isLoading {
                     ProgressView()
@@ -475,12 +478,39 @@ struct CodexHomeUsageCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Codex 7天用量")
+        .accessibilityLabel("Codex 5小时和7天用量")
         .task {
             if manager.dashboard == nil && !manager.isLoading {
                 await manager.refresh()
             }
         }
+    }
+
+    private func weeklyProgress(_ rateLimit: CodexRateLimit) -> some View {
+        VStack(spacing: 2) {
+            HStack {
+                Text("7天")
+                Spacer()
+                Text("\(rateLimit.remainingPercent)%")
+                    .foregroundStyle(CodexTheme.accent.opacity(0.8))
+            }
+            .font(.system(size: 9))
+            .foregroundStyle(.secondary)
+
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.gray.opacity(0.22))
+                    Capsule()
+                        .fill(CodexTheme.accent.opacity(0.8))
+                        .frame(
+                            width: geometry.size.width
+                                * CGFloat(rateLimit.remainingPercent) / 100
+                        )
+                }
+            }
+            .frame(height: 3)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func rateLimitRing(_ rateLimit: CodexRateLimit) -> some View {

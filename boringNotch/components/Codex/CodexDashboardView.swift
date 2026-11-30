@@ -6,6 +6,18 @@
 import Foundation
 import SwiftUI
 
+struct CodexResetCountdown: View {
+    let rateLimit: CodexRateLimit
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 15)) { context in
+            Text(rateLimit.resetCountdownLabel(at: context.date))
+                .font(.system(size: 9))
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct CodexDashboardView: View {
     @ObservedObject private var manager = CodexDashboardManager.shared
 
@@ -32,7 +44,7 @@ struct CodexDashboardView: View {
 
     private func dashboardContent(_ dashboard: CodexDashboard) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            rateLimitColumn(dashboard.rateLimit)
+            rateLimitColumn(dashboard.fiveHourRateLimit)
                 .frame(width: 150)
                 .frame(maxHeight: .infinity, alignment: .top)
 
@@ -88,15 +100,8 @@ struct CodexDashboardView: View {
                         Text("已用 \(rateLimit.usedPercent)%")
                             .font(.caption)
                             .foregroundStyle(accent)
-                        if let resetDate = rateLimit.resetDate {
-                            Text("重置")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                            Text(resetDate, style: .relative)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
+                        CodexResetCountdown(rateLimit: rateLimit)
+                            .lineLimit(2)
                     }
                 }
             } else {
@@ -108,7 +113,7 @@ struct CodexDashboardView: View {
     }
 
     private func usageColumn(_ dashboard: CodexDashboard) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 3) {
             Text("今日 Tokens")
                 .font(.system(size: 14, weight: .semibold))
 
@@ -116,12 +121,21 @@ struct CodexDashboardView: View {
                 .font(.system(size: 26, weight: .bold, design: .rounded))
 
             DailyUsageBars(items: dashboard.recentDailyUsage, accent: accent)
-                .frame(height: 46)
+                .frame(height: 34)
 
-            if let usedPercent = dashboard.rateLimit?.usedPercent {
+            if let weeklyRateLimit = dashboard.weeklyRateLimit {
                 Spacer(minLength: 0)
 
-                VStack(spacing: 3) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text("7天用量")
+                        Spacer()
+                        Text("已用 \(weeklyRateLimit.usedPercent)%")
+                            .foregroundStyle(accent)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+
                     GeometryReader { geometry in
                         ZStack(alignment: .leading) {
                             Capsule().fill(.gray.opacity(0.22))
@@ -129,20 +143,15 @@ struct CodexDashboardView: View {
                                 .fill(accent)
                                 .frame(
                                     width: geometry.size.width
-                                        * CGFloat(max(0, min(100, usedPercent))) / 100
+                                        * CGFloat(
+                                            max(0, min(100, weeklyRateLimit.usedPercent))
+                                        ) / 100
                                 )
                         }
                     }
                     .frame(height: 5)
 
-                    HStack {
-                        Text("当前窗口")
-                        Spacer()
-                        Text("已用 \(usedPercent)%")
-                            .foregroundStyle(accent)
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    CodexResetCountdown(rateLimit: weeklyRateLimit)
                 }
             }
         }
